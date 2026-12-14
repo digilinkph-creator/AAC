@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Voice: AAC board</title>
+<meta name="claude:search" content="A picture communication board (AAC app) for children with autism or limited speech. Tap symbol tiles to build a sentence and hear it spoken. Color-coded core words stay in place, with topic word folders and an adult settings panel.">
+<style>
+:root{color-scheme:light;--bg:#e9eef2;--panel:#fff;--ink:#17242e;--line:#3b4b58;--pro:#ffe58a;--verb:#b9e8a8;--desc:#b5d8ff;--noun:#ffd0a1;--social:#f7c4e4;--no:#ffb3ad}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#121a20;--panel:#1e2a33;--ink:#eef4f8;--line:#91a5b4;--pro:#6b5a12;--verb:#2d5a23;--desc:#21496f;--noun:#714215;--social:#68294f;--no:#7d2c28}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121a20;--panel:#1e2a33;--ink:#eef4f8;--line:#91a5b4;--pro:#6b5a12;--verb:#2d5a23;--desc:#21496f;--noun:#714215;--social:#68294f;--no:#7d2c28}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS",Verdana,sans-serif}
+main{max-width:900px;margin:auto;padding:8px}
+.bar{display:flex;gap:6px;margin-bottom:8px}
+#strip{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:6px;min-height:76px;align-items:center}
+#strip span{text-align:center;font-weight:bold;min-width:52px}
+#strip b{display:block;font-size:28px}
+button{font:inherit;font-weight:bold;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:12px;cursor:pointer;min-height:48px;touch-action:manipulation}
+button:focus-visible{outline:4px solid #e2541b}
+button:active,.on{box-shadow:inset 0 0 0 4px var(--ink)}
+.bar button{min-width:62px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+@media(min-width:640px){.grid{grid-template-columns:repeat(8,1fr)}}
+.tile{min-height:78px;padding:4px 2px;font-size:15px;overflow-wrap:anywhere}
+.tile i{display:block;font-style:normal;font-size:30px}
+#tabs{display:flex;gap:6px;overflow-x:auto;margin:12px 0 6px;padding-bottom:4px}
+#tabs button{padding:0 14px;white-space:nowrap}
+#adult{margin-top:16px;background:var(--panel);border-radius:12px;padding:12px}
+#adult label{display:block;margin:8px 0}
+input,select{font:inherit;padding:8px;max-width:100%}
+#hold{display:block;margin:16px auto;padding:0 16px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<div class="bar">
+<div id="strip" aria-live="polite"></div>
+<button id="say">🔊<br>Speak</button>
+<button id="back" aria-label="Delete last word">⌫</button>
+<button id="clear" aria-label="Clear sentence">✖</button>
+</div>
+<div class="grid" id="core"></div>
+<div id="tabs"></div>
+<div class="grid" id="fringe"></div>
+<button id="hold">⚙️ Adults: press and hold</button>
+<section id="adult" hidden>
+<label>Speaking speed <input type="range" id="rate" min="0.5" max="1.3" step="0.1"></label>
+<label><input type="checkbox" id="each"> Say each word when tapped</label>
+<label>New word <input id="word" maxlength="20"></label>
+<label>Picture (emoji) <input id="pic" maxlength="4" size="4"></label>
+<button id="add">Add to My words</button>
+<button id="undo">Remove last added word</button>
+<p id="msg" role="status"></p>
+</section>
+</main>
+<script>
+const parse=(s,c)=>s.split(",").map(x=>{const[p,w]=x.split(" ");return[p,w.replace(/_/g," "),c]});
+const core=[..."👉 I pro,🫵 you pro,🙏 want verb,✋ stop no,➕ more desc,🆘 help verb,👍 yes social,👎 no no,🚶 go verb,👀 look verb,❤️ like verb,🚫 don't no,👆 that pro,🏁 all_done desc,⏳ wait verb,🚽 toilet noun".split(",")].map(x=>{const[p,w,c]=x.split(" ");return[p,w.replace("_"," "),c]});
+const cats={
+"Feelings":parse("😀 happy,😢 sad,😠 angry,😨 scared,😴 tired,🤕 hurt,🤒 sick,😌 calm","desc"),
+"Food":parse("💧 water,🥛 milk,🍚 rice,🍞 bread,🍌 banana,🍎 apple,🍗 chicken,🍪 cookie","noun"),
+"Play":parse("⚽ ball,🧱 blocks,📖 book,🎵 music,🫧 bubbles,🖍️ drawing,📱 tablet,🌳 outside","noun"),
+"People":parse("👩 Mom,👨 Dad,🧑‍🏫 teacher,👧 sister,👦 brother,👵 grandma,👴 grandpa,🧒 friend","pro"),
+"Calm down":parse("🔊 too_loud,💡 too_bright,🤫 quiet_please,🛑 break_please,🤗 hug,🙅 no_touching,🎧 headphones,🏠 go_home","social"),
+"My words":[]};
+let S={rate:.9,each:true,mine:[]},line=[],tab="Feelings";
+try{Object.assign(S,JSON.parse(localStorage.getItem("myvoice")))}catch(e){}
+const $=id=>document.getElementById(id);
+const save=()=>{try{localStorage.setItem("myvoice",JSON.stringify(S));return true}catch(e){return false}};
+function speak(t){if(!window.speechSynthesis){$("msg").textContent="This device cannot speak aloud.";return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=S.rate;speechSynthesis.speak(u)}
+function strip(){$("strip").replaceChildren(...line.map(([p,w])=>{const s=document.createElement("span"),b=document.createElement("b");b.textContent=p;s.append(b,w);return s}));$("strip").scrollLeft=1e6}
+function tile(item){const[p,w,c]=item,b=document.createElement("button"),i=document.createElement("i");b.className="tile";b.style.background=`var(--${c})`;i.textContent=p;b.append(i,w);b.onclick=()=>{line.push(item);strip();if(S.each)speak(w)};return b}
+function fringe(){cats["My words"]=S.mine;$("fringe").replaceChildren(...cats[tab].map(tile));if(!cats[tab].length)$("fringe").textContent="No words yet. An adult can add them below.";
+$("tabs").replaceChildren(...Object.keys(cats).map(n=>{const b=document.createElement("button");b.textContent=n;if(n===tab)b.className="on";b.onclick=()=>{tab=n;fringe()};return b}))}
+$("core").replaceChildren(...core.map(tile));fringe();
+$("say").onclick=()=>line.length&&speak(line.map(x=>x[1]).join(" "));
+$("back").onclick=()=>{line.pop();strip()};
+$("clear").onclick=()=>{line=[];strip()};
+let t;const toggle=()=>$("adult").hidden=!$("adult").hidden;
+$("hold").onpointerdown=()=>t=setTimeout(toggle,1500);
+["pointerup","pointerleave","pointercancel"].forEach(e=>$("hold").addEventListener(e,()=>clearTimeout(t)));
+$("hold").onkeydown=e=>{if(e.key==="Enter")toggle()};
+$("hold").oncontextmenu=e=>e.preventDefault();
+$("hold").style.userSelect="none";
+$("rate").value=S.rate;$("each").checked=S.each;
+$("rate").onchange=e=>{S.rate=+e.target.value;save();speak("This is my voice")};
+$("each").onchange=e=>{S.each=e.target.checked;save()};
+$("add").onclick=()=>{const w=$("word").value.trim();if(!w){$("msg").textContent="Type a word first.";return}S.mine.push([$("pic").value.trim()||"⭐",w,"noun"]);const ok=save();tab="My words";fringe();$("word").value=$("pic").value="";$("msg").textContent=ok?"Added to My words.":"Added, but this browser will not keep it after closing."};
+$("undo").onclick=()=>{const x=S.mine.pop();save();fringe();$("msg").textContent=x?"Removed "+x[1]+".":"There are no added words."};
+</script>
+</body>
+</html>
