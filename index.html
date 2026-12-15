@@ -28,6 +28,9 @@ button:active,.on{box-shadow:inset 0 0 0 4px var(--ink)}
 @media(min-width:640px){.grid{grid-template-columns:repeat(8,1fr)}}
 .tile{min-height:78px;padding:4px 2px;font-size:15px;overflow-wrap:anywhere}
 .tile i{display:block;font-style:normal;font-size:30px}
+.tile img,#strip img{display:block;width:44px;height:44px;object-fit:cover;border-radius:8px;margin:auto}
+.off{opacity:.4}
+#adult button{padding:0 12px;margin:4px 4px 4px 0}
 #tabs{display:flex;gap:6px;overflow-x:auto;margin:12px 0 6px;padding-bottom:4px}
 #tabs button{padding:0 14px;white-space:nowrap}
 #adult{margin-top:16px;background:var(--panel);border-radius:12px;padding:12px}
@@ -54,9 +57,15 @@ input,select{font:inherit;padding:8px;max-width:100%}
 <label><input type="checkbox" id="each"> Say each word when tapped</label>
 <label>New word <input id="word" maxlength="20"></label>
 <label>Picture (emoji) <input id="pic" maxlength="4" size="4"></label>
+<label>Or a photo <input type="file" id="photo" accept="image/*"></label>
 <label>Folder <select id="folder"></select></label>
 <button id="add">Add word</button>
-<button id="undo">Remove last added word</button>
+<hr>
+<label><input type="checkbox" id="edit"> Edit mode: tap a card to change it</label>
+<div id="editor" hidden><p id="sel">Tap a card above.</p>
+<button id="change">Save changes</button><button id="hide">Hide or show</button><button id="del">Delete added card</button></div>
+<hr>
+<label>New folder <input id="fname" maxlength="16"></label><button id="mk">Create folder</button>
 <p id="msg" role="status"></p>
 </section>
 </main>
@@ -72,16 +81,29 @@ const cats={
 "Actions":parse("🍽️ eat,🥤 drink,🛌 sleep,🏃 run,🤸 jump,🧼 wash,🪑 sit,🤲 give","verb"),
 "To do":parse("🪥 brush_teeth,🛁 take_a_bath,👕 get_dressed,🎒 go_to_school,✏️ homework,🧹 clean_up,🍴 mealtime,🛏️ bedtime","verb"),
 "My words":[]};
-let S={rate:.9,each:true,mine:[]},line=[],tab="Feelings";
+let S={rate:.9,each:true,mine:[],ed:{},dirs:[]},line=[],tab="Feelings";
 try{Object.assign(S,JSON.parse(localStorage.getItem("myvoice")))}catch(e){}
+S.dirs.forEach(n=>cats[n]=cats[n]||[]);
+let pick=null,shot="";
 const $=id=>document.getElementById(id);
+const art=(el,p)=>{if(p.startsWith("data:image/")){const m=new Image();m.src=p;m.alt="";el.append(m)}else el.textContent=p};
 const save=()=>{try{localStorage.setItem("myvoice",JSON.stringify(S));return true}catch(e){return false}};
 function speak(t){if(!window.speechSynthesis){$("msg").textContent="This device cannot speak aloud.";return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=S.rate;speechSynthesis.speak(u)}
-function strip(){$("strip").replaceChildren(...line.map(([p,w])=>{const s=document.createElement("span"),b=document.createElement("b");b.textContent=p;s.append(b,w);return s}));$("strip").scrollLeft=1e6}
-function tile(item){const[p,w,c]=item,b=document.createElement("button"),i=document.createElement("i");b.className="tile";b.style.background=`var(--${c})`;i.textContent=p;b.append(i,w);b.onclick=()=>{line.push(item);strip();if(S.each)speak(w)};return b}
-function fringe(){const list=[...cats[tab],...S.mine.filter(x=>(x[3]||"My words")===tab)];$("fringe").replaceChildren(...list.map(tile));if(!list.length)$("fringe").textContent="No words yet. An adult can add them below.";
-$("tabs").replaceChildren(...Object.keys(cats).map(n=>{const b=document.createElement("button");b.textContent=n;if(n===tab)b.className="on";b.onclick=()=>{tab=n;fringe()};return b}))}
-$("core").replaceChildren(...core.map(tile));fringe();
+function strip(){$("strip").replaceChildren(...line.map(([p,w])=>{const s=document.createElement("span"),b=document.createElement("b");art(b,p);s.append(b,w);return s}));$("strip").scrollLeft=1e6}
+function tile(item,f){const c=item[2],k=f+"|"+item[1],o=S.ed[k]||{},p=o.p||item[0],w=o.w||item[1],editing=$("edit").checked,b=document.createElement("button"),i=document.createElement("i");b.className="tile";b.style.background=`var(--${c})`;art(i,p);b.append(i,w);
+if(o.hide){if(editing)b.classList.add("off");else b.style.visibility="hidden"}
+b.onclick=()=>{if($("edit").checked){pick={k,item};$("word").value=w;$("pic").value=p.startsWith("data:")?"":p;shot="";$("photo").value="";$("sel").textContent="Selected: "+w+". Change the word, emoji or photo above, then save.";return}line.push([p,w,c]);strip();if(S.each)speak(w)};return b}
+function render(){const list=[...cats[tab].map(x=>[x,tab]),...S.mine.filter(x=>(x[3]||"My words")===tab).map(x=>[x,tab])];
+$("core").replaceChildren(...core.map(x=>tile(x,"core")));$("fringe").replaceChildren(...list.map(([x,f])=>tile(x,f)));if(!list.length)$("fringe").textContent="No words yet. An adult can add them below.";
+$("tabs").replaceChildren(...Object.keys(cats).map(n=>{const b=document.createElement("button");b.textContent=n;if(n===tab)b.className="on";b.onclick=()=>{tab=n;render()};return b}));
+const v=$("folder").value;$("folder").replaceChildren(...Object.keys(cats).map(n=>new Option(n)));$("folder").value=cats[v]?v:"My words"}
+const done=m=>{const ok=save();render();$("msg").textContent=ok?m:"Storage is full or blocked, so this change will be lost on closing."};
+const reset=()=>{$("word").value=$("pic").value=$("photo").value="";shot="";pick=null;$("sel").textContent="Tap a card above."};
+$("photo").onchange=e=>{const file=e.target.files[0];shot="";if(!file)return;const url=URL.createObjectURL(file),m=new Image();
+m.onload=()=>{const c=document.createElement("canvas"),s=Math.min(m.width,m.height);c.width=c.height=160;c.getContext("2d").drawImage(m,(m.width-s)/2,(m.height-s)/2,s,s,0,0,160,160);shot=c.toDataURL("image/jpeg",.8);URL.revokeObjectURL(url);$("msg").textContent="Photo ready."};
+m.onerror=()=>$("msg").textContent="That picture could not be opened. Try a JPG or PNG.";m.src=url};
+
+render();
 $("say").onclick=()=>line.length&&speak(line.map(x=>x[1]).join(" "));
 $("back").onclick=()=>{line.pop();strip()};
 $("clear").onclick=()=>{line=[];strip()};
@@ -91,12 +113,17 @@ $("hold").onpointerdown=()=>t=setTimeout(toggle,1500);
 $("hold").onkeydown=e=>{if(e.key==="Enter")toggle()};
 $("hold").oncontextmenu=e=>e.preventDefault();
 $("hold").style.userSelect="none";
-$("folder").replaceChildren(...Object.keys(cats).map(n=>new Option(n)));$("folder").value="My words";
 $("rate").value=S.rate;$("each").checked=S.each;
 $("rate").onchange=e=>{S.rate=+e.target.value;save();speak("This is my voice")};
 $("each").onchange=e=>{S.each=e.target.checked;save()};
-$("add").onclick=()=>{const w=$("word").value.trim();if(!w){$("msg").textContent="Type a word first.";return}const f=$("folder").value,c={Feelings:"desc",People:"pro","Calm down":"social",Actions:"verb","To do":"verb"}[f]||"noun";S.mine.push([$("pic").value.trim()||"⭐",w,c,f]);const ok=save();tab=f;fringe();$("word").value=$("pic").value="";$("msg").textContent=ok?"Added to "+f+".":"Added, but this browser will not keep it after closing."};
-$("undo").onclick=()=>{const x=S.mine.pop();save();fringe();$("msg").textContent=x?"Removed "+x[1]+".":"There are no added words."};
+$("add").onclick=()=>{const w=$("word").value.trim();if(!w){$("msg").textContent="Type a word first.";return}const f=$("folder").value,c={Feelings:"desc",People:"pro","Calm down":"social",Actions:"verb","To do":"verb"}[f]||"noun";S.mine.push([shot||$("pic").value.trim()||"⭐",w,c,f]);tab=f;reset();done("Added to "+f+".")};
+$("edit").onchange=()=>{$("editor").hidden=!$("edit").checked;reset();render()};
+$("change").onclick=()=>{if(!pick)return;const o=S.ed[pick.k]||(S.ed[pick.k]={});o.w=$("word").value.trim()||o.w;const n=shot||$("pic").value.trim();if(n)o.p=n;reset();done("Card saved.")};
+$("hide").onclick=()=>{if(!pick)return;const o=S.ed[pick.k]||(S.ed[pick.k]={});o.hide=!o.hide;reset();done(o.hide?"Card hidden.":"Card shown.")};
+$("del").onclick=()=>{if(!pick)return;const i=S.mine.indexOf(pick.item);if(i<0){$("msg").textContent="Built-in cards can be hidden, not deleted.";return}S.mine.splice(i,1);delete S.ed[pick.k];reset();done("Card deleted.")};
+$("mk").onclick=()=>{const n=$("fname").value.trim();if(!n||n in cats){$("msg").textContent="Type a new folder name.";return}cats[n]=[];S.dirs.push(n);tab=n;$("fname").value="";done("Folder created.")};
+const hideAdult=()=>{if($("adult").hidden){$("edit").checked=false;$("editor").hidden=true;reset();render()}};
+new MutationObserver(hideAdult).observe($("adult"),{attributes:true});
 </script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script>
 </body>
