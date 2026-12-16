@@ -53,6 +53,7 @@ input,select{font:inherit;padding:8px;max-width:100%}
 <div class="grid" id="fringe"></div>
 <button id="hold">⚙️ Adults: press and hold</button>
 <section id="adult" hidden>
+<label>Language <select id="lang"><option value="en">English</option><option value="fil">Filipino</option></select></label>
 <label>Speaking speed <input type="range" id="rate" min="0.5" max="1.3" step="0.1"></label>
 <label><input type="checkbox" id="each"> Say each word when tapped</label>
 <label>New word <input id="word" maxlength="20"></label>
@@ -63,6 +64,7 @@ input,select{font:inherit;padding:8px;max-width:100%}
 <hr>
 <label><input type="checkbox" id="edit"> Edit mode: tap a card to change it</label>
 <div id="editor" hidden><p id="sel">Tap a card above.</p>
+<button id="rec">🎤 Record voice</button><button id="unrec">Delete recording</button><br>
 <button id="change">Save changes</button><button id="hide">Hide or show</button><button id="del">Delete added card</button></div>
 <hr>
 <label>New folder <input id="fname" maxlength="16"></label><button id="mk">Create folder</button>
@@ -85,18 +87,29 @@ let S={rate:.9,each:true,mine:[],ed:{},dirs:[]},line=[],tab="Feelings";
 try{Object.assign(S,JSON.parse(localStorage.getItem("myvoice")))}catch(e){}
 S.dirs.forEach(n=>cats[n]=cats[n]||[]);
 let pick=null,shot="";
+const TL={"I": "ako", "you": "ikaw", "want": "gusto ko", "stop": "tigil", "more": "pa", "help": "tulong", "yes": "oo", "no": "hindi", "go": "punta", "look": "tingnan", "like": "gusto", "don't": "ayaw", "that": "iyan", "all done": "tapos na", "wait": "sandali", "toilet": "banyo", "happy": "masaya", "sad": "malungkot", "angry": "galit", "scared": "takot", "tired": "pagod", "hurt": "masakit", "sick": "may sakit", "calm": "kalmado", "water": "tubig", "milk": "gatas", "rice": "kanin", "bread": "tinapay", "banana": "saging", "apple": "mansanas", "chicken": "manok", "cookie": "biskwit", "ball": "bola", "blocks": "blocks", "book": "libro", "music": "musika", "bubbles": "bula", "drawing": "pagguhit", "tablet": "tablet", "outside": "labas", "Mom": "Nanay", "Dad": "Tatay", "teacher": "guro", "sister": "kapatid na babae", "brother": "kapatid na lalaki", "grandma": "lola", "grandpa": "lolo", "friend": "kaibigan", "too loud": "masyadong maingay", "too bright": "masyadong maliwanag", "quiet please": "tahimik po", "break please": "pahinga po", "hug": "yakap", "no touching": "huwag hawakan", "headphones": "headphones", "go home": "uwi na", "eat": "kain", "drink": "inom", "sleep": "tulog", "run": "takbo", "jump": "talon", "wash": "hugas", "sit": "upo", "give": "bigay", "brush teeth": "magsipilyo", "take a bath": "maligo", "get dressed": "magbihis", "go to school": "pumasok sa paaralan", "homework": "takdang-aralin", "clean up": "magligpit", "mealtime": "oras ng pagkain", "bedtime": "oras ng tulog", "Feelings": "Damdamin", "Food": "Pagkain", "Play": "Laro", "People": "Mga tao", "Calm down": "Kumalma", "Actions": "Kilos", "To do": "Gagawin", "My words": "Aking salita"};
+const fil=()=>S.lang==="fil",tr=x=>fil()&&Object.hasOwn(TL,x)?TL[x]:x;
 const $=id=>document.getElementById(id);
 const art=(el,p)=>{if(p.startsWith("data:image/")){const m=new Image();m.src=p;m.alt="";el.append(m)}else el.textContent=p};
 const save=()=>{try{localStorage.setItem("myvoice",JSON.stringify(S));return true}catch(e){return false}};
-function speak(t){if(!window.speechSynthesis){$("msg").textContent="This device cannot speak aloud.";return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=S.rate;speechSynthesis.speak(u)}
+function speak(t,then){if(!window.speechSynthesis){$("msg").textContent="This device cannot speak aloud.";return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=S.rate;u.lang=fil()?"fil-PH":"en-US";const voice=speechSynthesis.getVoices().find(x=>(fil()?/^(fil|tl)/i:/^en/i).test(x.lang));if(voice)u.voice=voice;if(then)u.onend=then;speechSynthesis.speak(u)}
+let run=0,player=null,mr=null;
+function play(list){const id=++run;if(player)player.pause();if(window.speechSynthesis)speechSynthesis.cancel();
+if(!list.some(x=>x[3]))return speak(list.map(x=>x[1]).join(" "));
+let n=0;const next=()=>{if(id!==run||n>=list.length)return;const x=list[n++];if(x[3]){player=new Audio(x[3]);player.onended=next;player.play().catch(()=>speak(x[1]))}else{if(!window.speechSynthesis)return next();speak(x[1],next)}};next()}
+async function record(){if(mr){mr.stop();return}if(!pick){$("msg").textContent="Tap a card first.";return}
+const k=pick.k,key="a_"+(S.lang||"en");let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){$("msg").textContent="Allow the microphone to record.";return}
+const parts=[],r=mr=new MediaRecorder(stream);r.ondataavailable=e=>parts.push(e.data);
+r.onstop=()=>{mr=null;stream.getTracks().forEach(t=>t.stop());$("rec").textContent="🎤 Record voice";const f=new FileReader();f.onload=()=>{(S.ed[k]||(S.ed[k]={}))[key]=f.result;done("Recording saved. Turn off Edit mode and tap the card to hear it.")};f.readAsDataURL(new Blob(parts,{type:r.mimeType}))};
+r.start();$("rec").textContent="⏹ Stop recording";setTimeout(()=>r.state==="recording"&&r.stop(),4000)}
 function strip(){$("strip").replaceChildren(...line.map(([p,w])=>{const s=document.createElement("span"),b=document.createElement("b");art(b,p);s.append(b,w);return s}));$("strip").scrollLeft=1e6}
-function tile(item,f){const c=item[2],k=f+"|"+item[1],o=S.ed[k]||{},p=o.p||item[0],w=o.w||item[1],editing=$("edit").checked,b=document.createElement("button"),i=document.createElement("i");b.className="tile";b.style.background=`var(--${c})`;art(i,p);b.append(i,w);
+function tile(item,f){const c=item[2],k=f+"|"+item[1],o=S.ed[k]||{},p=o.p||item[0],w=o.w||(S.mine.includes(item)?item[1]:tr(item[1])),editing=$("edit").checked,b=document.createElement("button"),i=document.createElement("i");b.className="tile";b.style.background=`var(--${c})`;art(i,p);b.append(i,w);
 if(o.hide){if(editing)b.classList.add("off");else b.style.visibility="hidden"}
-b.onclick=()=>{if($("edit").checked){pick={k,item};$("word").value=w;$("pic").value=p.startsWith("data:")?"":p;shot="";$("photo").value="";$("sel").textContent="Selected: "+w+". Change the word, emoji or photo above, then save.";return}line.push([p,w,c]);strip();if(S.each)speak(w)};return b}
+b.onclick=()=>{if($("edit").checked){pick={k,item};$("word").value=w;$("pic").value=p.startsWith("data:")?"":p;shot="";$("photo").value="";$("sel").textContent="Selected: "+w+". Change the word, emoji or photo above, then save.";return}const a=o["a_"+(S.lang||"en")];line.push([p,w,c,a]);strip();if(S.each)play([[p,w,c,a]])};return b}
 function render(){const list=[...cats[tab].map(x=>[x,tab]),...S.mine.filter(x=>(x[3]||"My words")===tab).map(x=>[x,tab])];
 $("core").replaceChildren(...core.map(x=>tile(x,"core")));$("fringe").replaceChildren(...list.map(([x,f])=>tile(x,f)));if(!list.length)$("fringe").textContent="No words yet. An adult can add them below.";
-$("tabs").replaceChildren(...Object.keys(cats).map(n=>{const b=document.createElement("button");b.textContent=n;if(n===tab)b.className="on";b.onclick=()=>{tab=n;render()};return b}));
-const v=$("folder").value;$("folder").replaceChildren(...Object.keys(cats).map(n=>new Option(n)));$("folder").value=cats[v]?v:"My words"}
+$("tabs").replaceChildren(...Object.keys(cats).map(n=>{const b=document.createElement("button");b.textContent=tr(n);if(n===tab)b.className="on";b.onclick=()=>{tab=n;render()};return b}));
+const v=$("folder").value;$("folder").replaceChildren(...Object.keys(cats).map(n=>new Option(tr(n),n)));$("folder").value=cats[v]?v:"My words"}
 const done=m=>{const ok=save();render();$("msg").textContent=ok?m:"Storage is full or blocked, so this change will be lost on closing."};
 const reset=()=>{$("word").value=$("pic").value=$("photo").value="";shot="";pick=null;$("sel").textContent="Tap a card above."};
 $("photo").onchange=e=>{const file=e.target.files[0];shot="";if(!file)return;const url=URL.createObjectURL(file),m=new Image();
@@ -104,7 +117,7 @@ m.onload=()=>{const c=document.createElement("canvas"),s=Math.min(m.width,m.heig
 m.onerror=()=>$("msg").textContent="That picture could not be opened. Try a JPG or PNG.";m.src=url};
 
 render();
-$("say").onclick=()=>line.length&&speak(line.map(x=>x[1]).join(" "));
+$("say").onclick=()=>line.length&&play(line);
 $("back").onclick=()=>{line.pop();strip()};
 $("clear").onclick=()=>{line=[];strip()};
 let t;const toggle=()=>$("adult").hidden=!$("adult").hidden;
@@ -113,14 +126,18 @@ $("hold").onpointerdown=()=>t=setTimeout(toggle,1500);
 $("hold").onkeydown=e=>{if(e.key==="Enter")toggle()};
 $("hold").oncontextmenu=e=>e.preventDefault();
 $("hold").style.userSelect="none";
+$("lang").value=S.lang||"en";$("say").innerHTML=fil()?"🔊<br>Sabihin":"🔊<br>Speak";
+$("lang").onchange=e=>{S.lang=e.target.value;line=[];strip();$("say").innerHTML=fil()?"🔊<br>Sabihin":"🔊<br>Speak";reset();done("Language changed.");speak(fil()?"Ito ang boses ko":"This is my voice")};
 $("rate").value=S.rate;$("each").checked=S.each;
-$("rate").onchange=e=>{S.rate=+e.target.value;save();speak("This is my voice")};
+$("rate").onchange=e=>{S.rate=+e.target.value;save();speak(fil()?"Ito ang boses ko":"This is my voice")};
 $("each").onchange=e=>{S.each=e.target.checked;save()};
 $("add").onclick=()=>{const w=$("word").value.trim();if(!w){$("msg").textContent="Type a word first.";return}const f=$("folder").value,c={Feelings:"desc",People:"pro","Calm down":"social",Actions:"verb","To do":"verb"}[f]||"noun";S.mine.push([shot||$("pic").value.trim()||"⭐",w,c,f]);tab=f;reset();done("Added to "+f+".")};
 $("edit").onchange=()=>{$("editor").hidden=!$("edit").checked;reset();render()};
 $("change").onclick=()=>{if(!pick)return;const o=S.ed[pick.k]||(S.ed[pick.k]={});o.w=$("word").value.trim()||o.w;const n=shot||$("pic").value.trim();if(n)o.p=n;reset();done("Card saved.")};
 $("hide").onclick=()=>{if(!pick)return;const o=S.ed[pick.k]||(S.ed[pick.k]={});o.hide=!o.hide;reset();done(o.hide?"Card hidden.":"Card shown.")};
 $("del").onclick=()=>{if(!pick)return;const i=S.mine.indexOf(pick.item);if(i<0){$("msg").textContent="Built-in cards can be hidden, not deleted.";return}S.mine.splice(i,1);delete S.ed[pick.k];reset();done("Card deleted.")};
+$("rec").onclick=record;
+$("unrec").onclick=()=>{if(!pick||!S.ed[pick.k])return;delete S.ed[pick.k]["a_"+(S.lang||"en")];done("Recording deleted.")};
 $("mk").onclick=()=>{const n=$("fname").value.trim();if(!n||n in cats){$("msg").textContent="Type a new folder name.";return}cats[n]=[];S.dirs.push(n);tab=n;$("fname").value="";done("Folder created.")};
 const hideAdult=()=>{if($("adult").hidden){$("edit").checked=false;$("editor").hidden=true;reset();render()}};
 new MutationObserver(hideAdult).observe($("adult"),{attributes:true});
